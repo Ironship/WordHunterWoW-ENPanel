@@ -43,7 +43,7 @@ Which source wins, per field:
                multilanguage, spoken
   description  native, multilanguage, spoken, classic (Retail copy)
   objectives   native, classic, multilanguage
-  progress     efficient games, multilanguage
+  progress     efficient games, multilanguage, spoken
   completion   efficient games, multilanguage, spoken
 
 Nothing is rewritten. The only change made to a text is the one that makes the
@@ -82,7 +82,7 @@ MULTILANGUAGE_URL = ("https://raw.githubusercontent.com/rubenzantingh/MultiLangu
 
 # Spoken's quest data (MIT, (c) 2026 Rusty Key), at the revision it was read from.
 # The same two files ship in the Spoken_Quests addon under Data/.
-SPOKEN_REV = "9b2e01c92f99c8d2457fa676a1b9f91ba602338a"
+SPOKEN_REV = "d2045e46961b51bb56c41643f87f5ae73f9ae824"
 SPOKEN_FILES = ("QuestText.lua", "Compendium.lua")
 SPOKEN_URL = ("https://raw.githubusercontent.com/rusty-key/spoken-wow/"
               "%s/addons/Spoken_Quests/Data/%%s" % SPOKEN_REV)
@@ -90,7 +90,7 @@ SPOKEN_URL = ("https://raw.githubusercontent.com/rusty-key/spoken-wow/"
 # Efficient Games' EG Link output (CC BY 4.0), at the revision it was read from. One
 # folder per client build under two products: the beta and the live game.
 EG_REPO = "JIVESCORP/eg-link-output-wowf"
-EG_REV = "164bd1e2d89579ada4ee5e2de7e5fd4db684a9f1"
+EG_REV = "43c4fad7a951768df74451aa78a1afc411db26d8"
 EG_RAW = "https://raw.githubusercontent.com/%s/%s/" % (EG_REPO, EG_REV)
 
 FIELD = re.compile(r'(\w+) = (nil|-?\d+(?:\.\d+)?|true|false|"(?:\\.|[^"\\])*")')
@@ -272,16 +272,18 @@ def load_multilanguage(path):
 
 
 SPOKEN_RECORD = re.compile(r"^\t\[(\d+)\] = \{$")
-SPOKEN_FIELD = re.compile(r'^\t\t(accept|complete) = "((?:\\.|[^"\\])*)",?$')
+SPOKEN_FIELD = re.compile(r'^\t\t(accept|progress|complete) = "((?:\\.|[^"\\])*)",?$')
 SPOKEN_TITLE = re.compile(r'^\t\t\[(\d+)\] = \{ "((?:\\.|[^"\\])*)"(.*)\},?\s*$')
+SPOKEN_KEY = {"accept": "description", "progress": "progress", "complete": "completion"}
 
 
 def load_spoken(directory):
-    """Spoken's English quest data: opening text, hand-in text and title per id.
+    """Spoken's English quest data: opening, progress and hand-in text and title per id.
 
-    QuestText.lua keeps what the NPC says when a quest is offered (accept) and
-    handed in (complete); Compendium.lua has the English title of every quest
-    Forever serves, flagged notext where Spoken has no words for it yet.
+    QuestText.lua keeps what the NPC says when a quest is offered (accept), in
+    progress (progress) and handed in (complete); Compendium.lua has the English
+    title of every quest Forever serves, flagged notext where Spoken has no words
+    for it yet.
     """
     directory = pathlib.Path(directory)
     out = {}
@@ -295,7 +297,7 @@ def load_spoken(directory):
         if match and current is not None:
             value = normalize(lua_unquote(match.group(2)))
             if value:
-                current["description" if match.group(1) == "accept" else "completion"] = value
+                current[SPOKEN_KEY[match.group(1)]] = value
     inside = False
     for line in (directory / "Compendium.lua").read_bytes().decode("utf-8").splitlines():
         if line == "\tquests = {":
@@ -510,7 +512,8 @@ def assemble(classic, multilanguage, spoken, native, eg_texts, eg_amounts):
                              ("spoken", sp.get("description")), ("classic", cl.get("description"))))
         pick("objectives", ((label, nat.get("objectives")), ("classic", cl.get("objectives")),
                             ("multilanguage", ml.get("objectives"))))
-        pick("progress", (("eg", normalize(eg.get("progress"))), ("multilanguage", ml.get("progress"))))
+        pick("progress", (("eg", normalize(eg.get("progress"))), ("multilanguage", ml.get("progress")),
+                          ("spoken", sp.get("progress"))))
         pick("completion", (("eg", normalize(eg.get("completion"))), ("multilanguage", ml.get("completion")),
                             ("spoken", sp.get("completion"))))
         if sources.get("description") == "classic":

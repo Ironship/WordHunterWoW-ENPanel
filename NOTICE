@@ -56,13 +56,20 @@ field, from five sources (Tools/build_forever_quests.py):
   * What the Forever client itself received from the server, read from its own
     quest cache (Cache/WDB/enUS/questcache.wdb) by Tools/wdb_quests.py.
   * The EG Link output of Efficient Games (https://efficient.games, the repository
-    https://github.com/JIVESCORP/eg-link-output-wowf, revision 164bd1e, the
-    quests.enUS.json and texts.enUS.json of every build): what the Forever server
-    said of each quest to players' clients, the amount of each objective, and the
-    lines NPCs say while a quest is in progress and at hand-in. The data is
+    https://github.com/JIVESCORP/eg-link-output-wowf, revision 43c4fad, the
+    quests.enUS.json, texts.enUS.json, creature_details.enUS.json,
+    talent_scan.enUS.json and rank_scan.enUS.json of every build): what the
+    Forever server said of each quest to players' clients, the amount of each
+    objective, the lines NPCs say while a quest is in progress and at hand-in,
+    NPC and world-object gossip/greeting lines, creature names, and
+    client-evaluated spell and per-rank talent descriptions. The data is
     licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) and is
     credited as the data's own README asks: Data from Efficient Games
     (https://efficient.games), licensed under CC BY 4.0.
+  * The Forever DB2 client tables extracted via wago.tools (wowf build
+    1.60.1.71346: SpellName, Spell, TraitNodeEntry, TraitDefinition, Creature),
+    read by Tools/build_forever_names.py for Forever spell names, static
+    spell descriptions, talent entry mappings and companion creature names.
   * The Classic Era quest data in Data/Classic/, described above.
   * The Forever quest data of the MultiLanguage addon by Ruben Zantingh
     (https://github.com/rubenzantingh/MultiLanguage, revision 87d8e5f, file
@@ -70,7 +77,7 @@ field, from five sources (Tools/build_forever_quests.py):
     its author's permission, which is why his name stands on it here and in the
     README.
   * The quest data of the Spoken addon by Rusty Key
-    (https://github.com/rusty-key/spoken-wow, revision 9b2e01c, files
+    (https://github.com/rusty-key/spoken-wow, revision d2045e4, files
     addons/Spoken_Quests/Data/QuestText.lua and Compendium.lua), released under
     the MIT licence reproduced below. Some of the Forever data in Spoken's files
     is Efficient Games' too, under the same CC BY 4.0.

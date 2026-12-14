@@ -13,6 +13,7 @@ local addonName = ...
 WordHunterWoW_ENNames_Spell = WordHunterWoW_ENNames_Spell or {}
 WordHunterWoW_ENNames_NPC = WordHunterWoW_ENNames_NPC or {}
 WordHunterWoW_ENDesc_Spell = WordHunterWoW_ENDesc_Spell or {}
+WordHunterWoW_ENDesc_Talent = WordHunterWoW_ENDesc_Talent or {}
 
 local ENPanelNames = {}
 _G.WordHunterWoW_ENPanelNames = ENPanelNames
@@ -50,6 +51,38 @@ function ENPanelNames.GetDescription(kind, id)
   local text = source[tonumber(id)]
   if text == nil or text == "" then return nil end
   return text
+end
+
+-- Per-rank talent descriptions keyed by TraitNodeEntryID (used on Forever's
+-- C_Traits talent tree, where all ranks of a multi-rank talent share one SpellID).
+function ENPanelNames.GetTalent(entryId, rank)
+  local source = WordHunterWoW_ENDesc_Talent
+  if type(source) ~= "table" or not entryId then return nil end
+  local rec = source[tonumber(entryId)]
+  if type(rec) ~= "table" then return nil end
+  local english = rec.name
+  if (not english or english == "") and rec.spell then
+    english = ENPanelNames.Get("spell", rec.spell)
+  end
+  local desc
+  if type(rec.ranks) == "table" and #rec.ranks > 0 then
+    local n = #rec.ranks
+    local invested = tonumber(rank)
+    local idx = invested and math.floor(invested) or 1
+    if idx < 1 then idx = 1 elseif idx > n then idx = n end
+    local current = rec.ranks[idx]
+    if type(current) == "string" and current ~= "" then
+      desc = current
+      if invested and invested >= 1 and idx < n then
+        local nextRank = rec.ranks[idx + 1]
+        if type(nextRank) == "string" and nextRank ~= "" then
+          desc = desc .. "\nNext rank: " .. nextRank
+        end
+      end
+    end
+  end
+  if (not english or english == "") and not desc then return nil end
+  return english, desc
 end
 
 function ENPanelNames.Counts()
@@ -99,32 +132,32 @@ ENPanelNames.Usable = usable
 -- hook that got us here on the older script-based path, and a tooltip that
 -- appends to itself grows without end. One flag stops that for good.
 local appending = false
+local appended = setmetatable({}, { __mode = "k" })
 
-local function appendName(tooltip, kind, id)
-  if appending then return end
-  if not enabled() or clientIsEnglish() then return end
-  local english = ENPanelNames.Get(kind, id)
-  if not english or english == "" then return end
+local function appendEntry(tooltip, english, description)
+  if appending then return false end
+  if not enabled() or clientIsEnglish() then return false end
+  if (not english or english == "") and (not description or description == "") then return false end
   -- Adding the line when the tooltip already shows that exact text would just
   -- repeat the title back at the player. The title is a secret value on some
   -- tooltips, and then there is no way to tell -- so assume it does not match.
-  local first = _G[tooltip:GetName() .. "TextLeft1"]
+  local name = tooltip and tooltip.GetName and tooltip:GetName()
+  local first = name and _G[name .. "TextLeft1"]
   local current = first and first.GetText and first:GetText()
-  local repeated = usable(current) and current == english
-  local description = ENPanelNames.GetDescription(kind, id)
-  if repeated and not description then return end
+  local repeated = (not english or english == "") or (usable(current) and current == english)
+  if repeated and (not description or description == "") then return false end
   -- The latch is released whatever happens below. Without that, one error in a
   -- single tooltip left it stuck on and every later tooltip in the session
   -- silently skipped its English line.
   appending = true
-  pcall(function()
+  local ok = pcall(function()
     -- A blank line first. Without it the English runs straight on from the German
     -- and the tooltip reads as one confused paragraph in two languages.
     tooltip:AddLine(" ")
     if not repeated then
       tooltip:AddDoubleLine(LABEL, english, 0.55, 0.62, 0.78, 1.00, 0.82, 0.30)
     end
-    if type(description) == "string" then
+    if type(description) == "string" and description ~= "" then
       -- Wrapped, and in the gold the game uses for an ability's effect text, so
       -- it reads as the English half of what is already above it rather than as
       -- a separate addon shouting.
@@ -133,8 +166,23 @@ local function appendName(tooltip, kind, id)
     tooltip:Show()
   end)
   appending = false
+  if ok then appended[tooltip] = true end
+  return ok
+end
+
+local function appendName(tooltip, kind, id)
+  local english = ENPanelNames.Get(kind, id)
+  if not english or english == "" then return false end
+  return appendEntry(tooltip, english, ENPanelNames.GetDescription(kind, id))
 end
 ENPanelNames.AppendName = appendName
+
+local function appendTalent(tooltip, entryId, rank)
+  local english, description = ENPanelNames.GetTalent(entryId, rank)
+  if not english and not description then return false end
+  return appendEntry(tooltip, english, description)
+end
+ENPanelNames.AppendTalent = appendTalent
 
 local function npcIdFromGuid(guid)
   if type(guid) ~= "string" then return nil end
@@ -180,16 +228,47 @@ local function hookTooltipsClassic()
   return hookedAny
 end
 
+local function hookTraitTooltips()
+  for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+    if type(tooltip) == "table" then
+      if type(tooltip.HookScript) == "function" then
+        pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) appended[self] = nil end)
+        pcall(tooltip.HookScript, tooltip, "OnHide", function(self) appended[self] = nil end)
+      end
+      if type(tooltip.SetTraitEntry) == "function" and type(hooksecurefunc) == "function" then
+        hooksecurefunc(tooltip, "SetTraitEntry", function(self, entryId, rank)
+          if appended[self] then return end
+          if usable(entryId) then
+            appendTalent(self, entryId, usable(rank) and rank or nil)
+          end
+        end)
+      end
+    end
+  end
+end
+
 local function hookTooltips()
+  hookTraitTooltips()
   if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, function(tooltip, data)
       if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
       if not data or not usable(data.type) then return end
+      -- C_TooltipInfo.GetTraitEntry sets getterName/getterArgs with the exact
+      -- TraitNodeEntryID and rank, so multi-rank Forever talents can show the
+      -- exact rank instead of a single SpellID fallback.
+      if usable(data.getterName) and data.getterName == "GetTraitEntry" and type(data.getterArgs) == "table" then
+        local entryId, rank = data.getterArgs[1], data.getterArgs[2]
+        if usable(entryId) and appendTalent(tooltip, entryId, usable(rank) and rank or nil) then
+          return
+        end
+      end
       -- Truthiness on a secret id raises and taints the addon. Ask first.
       if data.type == Enum.TooltipDataType.Item then
         if usable(data.id) then appendName(tooltip, "item", data.id) end
       elseif data.type == Enum.TooltipDataType.Spell then
         if usable(data.id) then appendName(tooltip, "spell", data.id) end
+      elseif Enum.TooltipDataType.Trait and data.type == Enum.TooltipDataType.Trait then
+        if usable(data.id) then appendTalent(tooltip, data.id, nil) end
       elseif data.type == Enum.TooltipDataType.Unit then
         -- data.id is a unit token here, not a creature id; the guid carries it.
         -- Both the token and the guid can be secret.

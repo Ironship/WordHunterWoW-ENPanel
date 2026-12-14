@@ -1,11 +1,16 @@
 ## Interface: 16001
 ## Title: QuestWordHunter - English Quest Panel
-## Notes: English quest text while you play in another language, plus item tooltips when the item pack is installed. Works on its own.
+## Notes: English quest & NPC gossip text, plus spell, talent, NPC and item tooltips on WoW: Forever. Works on its own.
 ## IconTexture: Interface\AddOns\WordHunterWoW-ENPanel\icon
 ## Author: Ironship
-## Version: 1.6.10-alpha.3
+## Version: 1.6.10-alpha.4
 ## SavedVariables: WordHunterWoWENPanelDB
 
+Data/Forever/DescSpell.lua
+Data/Forever/DescTalent.lua
+Data/Forever/GossipEN.lua
+Data/Forever/NamesNPC.lua
+Data/Forever/NamesSpell.lua
 Data/Forever/QuestEN_000.lua
 Data/Forever/QuestEN_001.lua
 Data/Forever/QuestEN_002.lua

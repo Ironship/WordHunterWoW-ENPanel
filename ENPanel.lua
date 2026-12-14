@@ -66,6 +66,54 @@ local function expandTokens(text)
     :gsub("{race}", "<race>"):gsub("{sex}", "<sex>"))
 end
 
+local function usableValue(value)
+  if value == nil then return false end
+  if canaccessvalue and not canaccessvalue(value) then return false end
+  if issecretvalue and issecretvalue(value) then return false end
+  return true
+end
+
+local function gossipKeyFromUnit()
+  if type(UnitGUID) ~= "function" then return nil end
+  local guid = UnitGUID("npc")
+  if not usableValue(guid) or type(guid) ~= "string" then
+    guid = UnitGUID("questnpc")
+  end
+  if not usableValue(guid) or type(guid) ~= "string" then return nil end
+  local kind, id = guid:match("^([^-]+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)%-")
+  if not id then return nil end
+  if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
+  if kind == "GameObject" then return "object:" .. id end
+  return nil
+end
+
+local function gossipText(key)
+  local tableGossip = WordHunterWoW_GossipEN
+  if type(tableGossip) ~= "table" or not key then return nil end
+  local entry = tableGossip[key]
+  if not entry then return nil end
+  local title
+  if type(key) == "number" and type(WordHunterWoW_ENNames_NPC) == "table" then
+    title = WordHunterWoW_ENNames_NPC[key]
+  end
+  if type(entry) == "string" then
+    if entry == "" then return nil end
+    return title or "English", expandTokens(entry), nil
+  elseif type(entry) == "table" then
+    local parts = {}
+    for _, line in ipairs(entry) do
+      if type(line) == "string" and line ~= "" then
+        parts[#parts + 1] = expandTokens(line)
+      end
+    end
+    if #parts == 0 then return nil end
+    local caveat = #parts > 1
+      and "[This NPC has multiple greeting lines; showing all recorded English variants.]" or nil
+    return title or "English", table.concat(parts, "\n\n"), caveat
+  end
+  return nil
+end
+
 local function questText(questId, passage)
   local Addon = WordHunterWoW_Addon
   local entry
@@ -114,6 +162,10 @@ end
 
 local function questFrameOpen()
   return isShown(QuestFrame)
+end
+
+local function gossipFrameOpen()
+  return isShown(GossipFrame)
 end
 
 local function questLogOpen()
@@ -170,7 +222,7 @@ local function hideIfOrphaned()
     if not catalogReader() then frame:Hide() end
     return
   end
-  if not questFrameOpen() and not questLogOpen() then
+  if not questFrameOpen() and not questLogOpen() and not gossipFrameOpen() then
     frame:Hide()
   end
 end
@@ -192,6 +244,7 @@ local function currentHost()
   local reader = catalogReader()
   if reader then return "map", reader.panel end
   if isShown(QuestFrame) then return "quest", QuestFrame end
+  if isShown(GossipFrame) then return "quest", GossipFrame end
   -- Classic's quest log window stands in for Retail's map here. It is the same
   -- situation from the panel's point of view -- the player is reading the log
   -- rather than talking to an NPC -- so it shares the remembered position and
@@ -538,6 +591,33 @@ local function showQuest(questId)
   f:Raise()
 end
 
+local function showGossip()
+  local Addon = WordHunterWoW_Addon
+  if Addon and Addon.GetIntegratedLayout and Addon.GetIntegratedLayout() then
+    if frame then frame:Hide() end
+    return
+  end
+  local key = gossipKeyFromUnit()
+  local title, body, caveat = gossipText(key)
+  if not body or body == "" then
+    if frame then frame:Hide() end
+    return
+  end
+  lastMissingPassage = caveat ~= nil
+  lastPlainBody = body
+  lastCaveat = caveat
+  lastQuestId, displayedPassage = 0, "gossip"
+  displayedCatalog = false
+  local f = ensureFrame()
+  applyTheme(f)
+  if f.ApplyTextScale then f.ApplyTextScale() end
+  anchorFrame()
+  f.title:SetText(title)
+  paintEnglishBody(f, nil)
+  f:Show()
+  f:Raise()
+end
+
 -- Hooking a name that does not exist is an error, and half of these names are
 -- absent on any given game, so each one is checked before it is hooked and
 -- hooked only once -- hooksecurefunc cannot be undone, and a second hook would
@@ -575,6 +655,7 @@ local function hookQuestUi()
   hookOnce("QuestLog_SetSelection", fromClassicLog)
   hookOnce("QuestLog_UpdateQuestDetails", fromClassicLog)
   watchHide(QuestFrame)
+  watchHide(GossipFrame)
   watchHide(WorldMapFrame)
   watchHide(QuestMapFrame)
   watchHide(QuestLogFrame)
@@ -603,6 +684,8 @@ local function hookBaseAddon()
   Addon.OnIntegratedLayoutChanged = function(integrated)
     if integrated then
       if frame then frame:Hide() end
+    elseif lastPassage == "gossip" or gossipFrameOpen() then
+      showGossip()
     else
       showQuest()
     end
@@ -635,6 +718,9 @@ events:RegisterEvent("QUEST_DETAIL")
 events:RegisterEvent("QUEST_PROGRESS")
 events:RegisterEvent("QUEST_COMPLETE")
 events:RegisterEvent("QUEST_FINISHED")
+events:RegisterEvent("GOSSIP_SHOW")
+events:RegisterEvent("GOSSIP_CLOSED")
+pcall(events.RegisterEvent, events, "QUEST_GREETING")
 events:SetScript("OnEvent", function(_, event, loaded)
   if event == "ADDON_LOADED" then
     if loaded == addonName then
@@ -649,8 +735,18 @@ events:SetScript("OnEvent", function(_, event, loaded)
       -- it is not. Reacting to the load instead costs one branch and leaves
       -- this addon standing on its own in the list.
       hookBaseAddon()
-    elseif loaded == "Blizzard_WorldMap" or loaded == "Blizzard_UIPanels_Game" then
+    elseif loaded == "Blizzard_WorldMap" or loaded == "Blizzard_UIPanels_Game"
+        or loaded == "Blizzard_GossipUI" then
       hookQuestUi()
+    end
+  elseif event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+    lastPassage = "gossip"
+    hookQuestUi()
+    C_Timer.After(0, showGossip)
+  elseif event == "GOSSIP_CLOSED" then
+    if displayedPassage == "gossip" or lastPassage == "gossip" then
+      lastPassage = "offer"
+      if catalogReader() then showQuest() elseif frame then frame:Hide() end
     end
   elseif event == "QUEST_FINISHED" then
     lastPassage = "offer"
