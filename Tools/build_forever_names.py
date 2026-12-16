@@ -11,6 +11,13 @@ Sources (all Forever-native; Retail data is never copied onto Forever ids):
       - talent_scan.enUS.json      client-evaluated spell descriptions and per-rank
                                    C_Traits talent descriptions (TraitNodeEntryID)
       - rank_scan.enUS.json        client-evaluated class/rank spell descriptions
+  * the MultiLanguage addon's NPC names (Database/Npcs/enUS.lua, used with
+    its author's permission -- see NOTICE), but only as a fallback for
+    creature ids Efficient Games never recorded: where both have a name,
+    Efficient Games' wins, because it was read from the Forever server.
+    MultiLanguage's names were checked against Efficient Games' on the ids
+    both hold and agree on all but a handful, where the server's name is
+    the newer reading of the same creature.
   * wago.tools Forever DB2 tables (wowf build 1.60.1.71346):
       - SpellName.csv              Forever spell names
       - Spell.csv                  static ($-free) spell descriptions
@@ -52,6 +59,14 @@ EG_DATASETS = (
     "talent_scan.enUS",
     "rank_scan.enUS",
 )
+
+# The MultiLanguage revision the NPC names were taken from. The quest data
+# sits at its own revision in build_forever_quests.py; the two move at
+# different speeds, so this one is named here on its own.
+ML_NPC_REV = "949eae38ce2764df383a40f272308fb5e2e6ffa8"
+ML_NPC_URL = ("https://raw.githubusercontent.com/rubenzantingh/MultiLanguage/"
+              "%s/Database/Npcs/enUS.lua" % ML_NPC_REV)
+ML_NPC_CACHE = "multilanguage_npcs_enUS.lua"
 
 WAGO_BUILD = "1.60.1.71346"
 WAGO_TABLES = ("SpellName", "Spell", "TraitNodeEntry", "TraitDefinition", "Creature")
@@ -192,7 +207,7 @@ def build_gossip(eg_dir):
     return finalize(npc_counts), finalize(obj_counts)
 
 
-def build_npcs(eg_dir, wago_dir):
+def build_npcs(eg_dir, wago_dir, ml_path=None):
     names = {}
     creature_csv = pathlib.Path(wago_dir) / WAGO_BUILD / "Creature.csv"
     if creature_csv.exists():
@@ -208,6 +223,19 @@ def build_npcs(eg_dir, wago_dir):
             name = (record.get("name") or "").strip()
             if name and not PLACEHOLDER_NPC.search(name):
                 names[int(key)] = name
+    # Fallback only: a creature nobody running Efficient Games ever met has
+    # no server-read name, and MultiLanguage's Forever name for it is better
+    # than no English name at all. It never replaces one read from the
+    # server above -- on the ids both hold the two disagree a handful of
+    # times, and there the server's reading is the creature's current name.
+    if ml_path and pathlib.Path(ml_path).exists():
+        rows = bfq.parse_rows(pathlib.Path(ml_path).read_text(encoding="utf-8"))
+        for creature_id, record in rows.items():
+            if creature_id in names:
+                continue
+            name = (record.get("name") or "").strip()
+            if name and not PLACEHOLDER_NPC.search(name):
+                names[creature_id] = name
     return names
 
 
@@ -406,6 +434,7 @@ def main():
     if args.fetch:
         fetch_eg(args.eg)
         fetch_wago(args.wago)
+        download(ML_NPC_URL, CACHE / ML_NPC_CACHE)
 
     out_dir = pathlib.Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -413,7 +442,7 @@ def main():
     npc_gossip, obj_gossip = build_gossip(args.eg)
     write_gossip_table(out_dir / "GossipEN.lua", npc_gossip, obj_gossip)
 
-    npc_names = build_npcs(args.eg, args.wago)
+    npc_names = build_npcs(args.eg, args.wago, CACHE / ML_NPC_CACHE)
     write_simple_table(out_dir / "NamesNPC.lua", "WordHunterWoW_ENNames_NPC", npc_names)
 
     spell_names, spell_descs, talents, desc_sources = build_spells_and_talents(args.eg, args.wago)

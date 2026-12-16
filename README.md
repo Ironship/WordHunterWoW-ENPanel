@@ -10,10 +10,10 @@ The quest you have open appears in English in its own window, next to the origin
 
 ## What you get
 
-- **English quest text** — 49,141 Retail quests, 4,244 Classic and 6,321 for WoW: Forever, title and description
-- **English NPC gossip & greetings** — 1,121 NPCs and 19 world objects *(WoW: Forever)*
+- **English quest text** — 49,141 Retail quests, 4,244 Classic and 6,334 for WoW: Forever, title and description
+- **English NPC gossip & greetings** — 1,139 NPCs and 19 world objects *(WoW: Forever)*
 - **English spell & talent tooltips** — 11,038 spells / 10,220 descriptions on Retail; 31,633 spells, 6,797 descriptions and 498 per-rank talent entries on WoW: Forever
-- **English NPC names** on tooltips — 13,500 creatures on Retail; 9,918 creatures on WoW: Forever
+- **English NPC names** on tooltips — 13,500 creatures on Retail; 14,355 creatures on WoW: Forever
 - **English item names** — a separate download, [English Item Names](https://github.com/Ironship/WordHunterWoW-ENPanel-Items), 168,833 items on Retail and 22,613 on WoW: Forever
 
 Playing in English already? The addon stays quiet — there is nothing for it to add.
@@ -34,11 +34,12 @@ read from a Classic client too.
 
 ## On WoW: Forever
 
-6,321 quests, 1,121 NPC (+ 19 world-object) gossip/greeting lines, 9,918 NPC names, 31,633 spell names, 6,797
+6,334 quests, 1,139 NPC (+ 19 world-object) gossip/greeting lines, 14,355 NPC names, 31,633 spell names, 6,797
 spell descriptions and 498 per-rank talent entries, put together from what the Forever client and its players'
 clients received from the server (data from [Efficient Games](https://efficient.games), licensed under CC BY 4.0),
 the Forever client DB2 tables (`wowf` 1.60.1.71346), the Classic data, the Forever data of the MultiLanguage
-addon by Ruben Zantingh (used with his permission) and the quest data of the Spoken addon by Rusty Key (MIT).
+addon by Ruben Zantingh (used with his permission; its NPC names stand in where Efficient Games recorded none)
+and the quest data of the Spoken addon by Rusty Key (MIT).
 Most quests also carry the line the NPC says while the quest is in progress and the one at hand-in, so the panel
 shows the passage you are actually reading. Every quest the server serves is in, the new ones that only Forever
 has included; a quest it does not serve yet has no English text anywhere, and the panel says so. `NOTICE` has

@@ -56,7 +56,7 @@ field, from five sources (Tools/build_forever_quests.py):
   * What the Forever client itself received from the server, read from its own
     quest cache (Cache/WDB/enUS/questcache.wdb) by Tools/wdb_quests.py.
   * The EG Link output of Efficient Games (https://efficient.games, the repository
-    https://github.com/JIVESCORP/eg-link-output-wowf, revision 43c4fad, the
+    https://github.com/JIVESCORP/eg-link-output-wowf, revision 4b50025, the
     quests.enUS.json, texts.enUS.json, creature_details.enUS.json,
     talent_scan.enUS.json and rank_scan.enUS.json of every build): what the
     Forever server said of each quest to players' clients, the amount of each
@@ -75,7 +75,10 @@ field, from five sources (Tools/build_forever_quests.py):
     (https://github.com/rubenzantingh/MultiLanguage, revision 87d8e5f, file
     Database/Quests/enUS.lua). The data comes from MultiLanguage and is used with
     its author's permission, which is why his name stands on it here and in the
-    README.
+    README. The same permission covers MultiLanguage's NPC names (revision
+    949eae3, file Database/Npcs/enUS.lua), used in Data/Forever/NamesNPC.lua
+    only for creatures Efficient Games has no name for; where both sources
+    hold a name, Efficient Games' -- read from the Forever server -- stands.
   * The quest data of the Spoken addon by Rusty Key
     (https://github.com/rusty-key/spoken-wow, revision d2045e4, files
     addons/Spoken_Quests/Data/QuestText.lua and Compendium.lua), released under
@@ -108,6 +111,15 @@ Modifications made by Ironship, 12 November 2026:
     shown as X.
   * No quest text was otherwise altered or invented. Where no source has a
     passage the panel says so.
+
+Modifications made by Ironship, 16 December 2026:
+
+  * The Forever data was rebuilt at Efficient Games revision 4b50025
+    (builds through 1.60.1.71427): 6,334 quests, 1,139 NPCs with gossip or
+    greeting lines, and the NPC names MultiLanguage has where Efficient
+    Games recorded none. No text was altered; where no source has a line --
+    a new Forever trainer no English client in Efficient Games' captures
+    ever spoke to, for instance -- the panel still says so.
 
 The MIT licence of the Spoken addon:
 

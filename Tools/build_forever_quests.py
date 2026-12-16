@@ -90,7 +90,7 @@ SPOKEN_URL = ("https://raw.githubusercontent.com/rusty-key/spoken-wow/"
 # Efficient Games' EG Link output (CC BY 4.0), at the revision it was read from. One
 # folder per client build under two products: the beta and the live game.
 EG_REPO = "JIVESCORP/eg-link-output-wowf"
-EG_REV = "43c4fad7a951768df74451aa78a1afc411db26d8"
+EG_REV = "4b50025901f5978b3316423de0987830645e38ad"
 EG_RAW = "https://raw.githubusercontent.com/%s/%s/" % (EG_REPO, EG_REV)
 
 FIELD = re.compile(r'(\w+) = (nil|-?\d+(?:\.\d+)?|true|false|"(?:\\.|[^"\\])*")')
