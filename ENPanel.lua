@@ -24,6 +24,7 @@ local enAudioListenerBound
 local kitRefreshBound
 local renderedHookBase
 local padRegistered
+local padButtonsDirty = true
 local lastHighlightState
 local wordBits = {}
 local lastLayoutWidth
@@ -80,7 +81,9 @@ end
 
 local function spokenWordKey(text)
   if type(text) ~= "string" or text == "" then return "" end
-  local cleaned = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  local cleaned = text:find("|", 1, true)
+    and text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    or text
   local Addon = WordHunterWoW_Addon
   local key
   if Addon and type(Addon.wordKey) == "function" then
@@ -90,8 +93,10 @@ local function spokenWordKey(text)
   end
   if key == "" then return "" end
   key = key:gsub("[%p]+", "")
-  for _, mark in ipairs(SPOKEN_PUNCT_MARKS) do
-    key = key:gsub(mark, "")
+  if key:find("[\194\226]") then
+    for i = 1, #SPOKEN_PUNCT_MARKS do
+      key = key:gsub(SPOKEN_PUNCT_MARKS[i], "")
+    end
   end
   return key
 end
@@ -145,32 +150,38 @@ local function usesLightSurface(target)
   return rawget(target, "whwNativeStyle") == "reader"
 end
 
+local INK_LIGHT = { 0.09, 0.05, 0.02 }
+local INK_DARK = { 0.94, 0.95, 0.97 }
+local TITLE_INK_LIGHT = { 0.06, 0.03, 0.01 }
+local MUTED_INK_LIGHT = { 0.24, 0.17, 0.10 }
+local MUTED_INK_DARK = { 0.68, 0.72, 0.80 }
+
 local function readerInk(target)
   -- Standalone EN-Panel has no colored word-status underlines, so on parchment
   -- match Blizzard's deep crisp quest-log ink rather than the lighter brown
   -- ink WordHunterWoW calibrates for status underlines.
-  if usesLightSurface(target) then return { 0.09, 0.05, 0.02 } end
+  if usesLightSurface(target) then return INK_LIGHT end
   local Addon = WordHunterWoW_Addon
   if Addon and type(Addon.ReaderInk) == "function" then
     local c = Addon.ReaderInk(target)
     if type(c) == "table" then return c end
   end
-  return { 0.94, 0.95, 0.97 }
+  return INK_DARK
 end
 
 local function titleInk(target)
-  if usesLightSurface(target) then return { 0.06, 0.03, 0.01 } end
+  if usesLightSurface(target) then return TITLE_INK_LIGHT end
   return readerInk(target)
 end
 
 local function mutedInk(target)
-  if usesLightSurface(target) then return { 0.24, 0.17, 0.10 } end
+  if usesLightSurface(target) then return MUTED_INK_LIGHT end
   local Addon = WordHunterWoW_Addon
   if Addon and type(Addon.PaletteFor) == "function" then
     local palette = Addon.PaletteFor(false)
     if palette and type(palette.muted) == "table" then return palette.muted end
   end
-  return { 0.68, 0.72, 0.80 }
+  return MUTED_INK_DARK
 end
 
 local function setTextShadow(fontString, light)
@@ -228,6 +239,17 @@ local PAD_FALLBACK_LABELS = {
   PAD4 = "Y",
 }
 
+local function resolveInputIconAtlas(util, key)
+  local labels = {}
+  for _, part in ipairs(util.GetInputIconNameFromBindingKey(key)) do
+    local textures = util.GetActiveInputIconButtonTextures(part)
+    local atlas = textures and util.GetNormalActiveInputIconButtonTexture(part)
+    if type(atlas) ~= "string" then return nil end
+    labels[#labels + 1] = CreateAtlasMarkup(atlas, 20, 20)
+  end
+  if #labels > 0 then return table.concat(labels, " + ") end
+end
+
 local function formatPadKey(key)
   local Addon = WordHunterWoW_Addon
   if Addon and type(Addon.InputKeyText) == "function" then
@@ -242,16 +264,7 @@ local function formatPadKey(key)
       and type(util.GetInputIconNameFromBindingKey) == "function"
       and type(util.GetActiveInputIconButtonTextures) == "function"
       and type(util.GetNormalActiveInputIconButtonTexture) == "function" then
-    local ok, text = pcall(function()
-      local labels = {}
-      for _, part in ipairs(util.GetInputIconNameFromBindingKey(key)) do
-        local textures = util.GetActiveInputIconButtonTextures(part)
-        local atlas = textures and util.GetNormalActiveInputIconButtonTexture(part)
-        if type(atlas) ~= "string" then return nil end
-        labels[#labels + 1] = CreateAtlasMarkup(atlas, 20, 20)
-      end
-      if #labels > 0 then return table.concat(labels, " + ") end
-    end)
+    local ok, text = pcall(resolveInputIconAtlas, util, key)
     if ok and type(text) == "string" and text ~= "" then return text end
   end
   local text = GetBindingText and GetBindingText(key, 1)
@@ -889,12 +902,17 @@ local function ensureFrame()
   padHint:SetJustifyH("LEFT")
   padHint:SetWordWrap(true)
   frame.padHint = padHint
-  refreshPadHint = function()
+  local function syncPadButtons()
     registerPadFrame()
-    if not (InCombatLockdown and InCombatLockdown()) and type(frame.EnableGamePadButton) == "function" then
+    if padButtonsDirty and not (InCombatLockdown and InCombatLockdown())
+        and type(frame.EnableGamePadButton) == "function" then
       frame:EnableGamePadButton(true)
       frame:SetPropagateKeyboardInput(true)
+      padButtonsDirty = false
     end
+  end
+  refreshPadHint = function()
+    syncPadButtons()
     local enabled = gamePadHintsEnabled()
     local cursor = ConsolePort and ConsolePort.IsCursorActive and ConsolePort:IsCursorActive()
     local text = ""
@@ -928,11 +946,13 @@ local function ensureFrame()
   end)
   local spokenTicker = CreateFrame("Frame", nil, frame)
   spokenTicker:SetScript("OnUpdate", function(_, elapsed)
-    if not rawget(_G, "Spoken") and spokenSync.lastClip == nil and not spokenSync.activeWidgets then
+    local Spoken = rawget(_G, "Spoken")
+    if not Spoken and spokenSync.lastClip == nil and not spokenSync.activeWidgets then
       return
     end
     spokenSync.elapsed = spokenSync.elapsed + (elapsed or 0)
-    if spokenSync.elapsed < 0.05 then return end
+    local interval = (not spokenSync.lastSpeaking and spokenSync.callbacksBound == Spoken) and 0.5 or 0.05
+    if spokenSync.elapsed < interval then return end
     spokenSync.elapsed = 0
     if refreshSpokenHighlight then refreshSpokenHighlight() end
   end)
@@ -940,6 +960,7 @@ local function ensureFrame()
     if not (InCombatLockdown and InCombatLockdown()) then
       frame:EnableGamePadButton(true)
       frame:SetPropagateKeyboardInput(true)
+      padButtonsDirty = false
     end
     frame:SetScript("OnGamePadButtonDown", function(self, key)
       if InCombatLockdown and InCombatLockdown() then return end
@@ -961,6 +982,7 @@ local function ensureFrame()
           handled = true
         end
       end
+      if handled then padButtonsDirty = true end
       self:SetPropagateKeyboardInput(not handled)
     end)
   end
@@ -970,6 +992,10 @@ local function ensureFrame()
   end
   padEvents:SetScript("OnEvent", function(_, event, name)
     if event == "CVAR_UPDATE" and type(name) == "string" and not name:lower():match("^gamepad") then return end
+    if event == "ADDON_LOADED" or event == "PLAYER_REGEN_ENABLED" then
+      syncPadButtons()
+    end
+    if not frame:IsShown() then return end
     refreshPadHint()
   end)
   if C_InputInterfaceStyle and type(C_InputInterfaceStyle.GetCurrentStyle) == "function" then
@@ -1061,15 +1087,22 @@ do
   local SPOKEN_GLOW_DARK = { 1.00, 0.82, 0.00, 0.24 }
   local SPOKEN_EDGE_DARK = { 1.00, 0.84, 0.15, 0.72 }
 
+  local cachedSpoken, cachedSpokenOk
+
   local function spokenCaptionProvider()
     local Spoken = rawget(_G, "Spoken")
     if type(Spoken) ~= "table"
         or type(Spoken.IsCompatible) ~= "function"
         or type(Spoken.GetCaption) ~= "function" then
+      cachedSpoken, cachedSpokenOk = nil, false
       return nil
     end
-    local ok, compatible = pcall(Spoken.IsCompatible, Spoken, 1)
-    if not ok or not compatible then return nil end
+    if cachedSpoken ~= Spoken then
+      local ok, compatible = pcall(Spoken.IsCompatible, Spoken, 1)
+      cachedSpoken = Spoken
+      cachedSpokenOk = ok and compatible and true or false
+    end
+    if not cachedSpokenOk then return nil end
     return Spoken
   end
 
@@ -1166,12 +1199,17 @@ do
     end
   end
 
+  local activeWidgetsPool = {}
+
   local function restoreActiveWidgets(silent)
     local widgets = spokenSync.activeWidgets
     spokenSync.activeWidgets = nil
     spokenSync.activeKey = nil
+    spokenSync.lastActiveWord = nil
     if not widgets then return end
-    for _, w in ipairs(widgets) do
+    for i = 1, #widgets do
+      local w = widgets[i]
+      widgets[i] = nil
       hideSpokenBox(w)
       if not silent and w.text then
         if w.enR then
@@ -1380,6 +1418,7 @@ do
       spokenSync.clip = clip
       spokenSync.words = words
       spokenSync.layoutSerial = serial
+      spokenSync.lastActiveWord = nil
       spokenSync.map, spokenSync.firstMapped, spokenSync.lastMapped = nil, nil, nil
       if (frame.wordCount or 0) > 0 then
         local map, firstMapped, lastMapped = alignSpokenWords(
@@ -1395,6 +1434,10 @@ do
       return
     end
 
+    if not force and not clipChanged and spokenSync.lastActiveWord == caption.activeWord then
+      return
+    end
+
     local indices = resolveActiveTargets(
       spokenSync.map, spokenSync.firstMapped, spokenSync.lastMapped, caption.activeWord, wordBits)
     if not indices or #indices == 0 then
@@ -1402,8 +1445,9 @@ do
       return
     end
 
-    local key = table.concat(indices, ",")
+    local key = #indices == 1 and indices[1] or table.concat(indices, ",")
     if not force and not clipChanged and spokenSync.activeKey == key then
+      spokenSync.lastActiveWord = caption.activeWord
       return
     end
 
@@ -1414,18 +1458,23 @@ do
 
     restoreActiveWidgets()
 
-    local widgets = {}
-    for _, idx in ipairs(indices) do
-      local w = wordBits[idx]
-      if w and w:IsShown() then widgets[#widgets + 1] = w end
+    local widgets = activeWidgetsPool
+    local n = 0
+    for i = 1, #indices do
+      local w = wordBits[indices[i]]
+      if w and w:IsShown() then
+        n = n + 1
+        widgets[n] = w
+      end
     end
-    if #widgets == 0 then
+    if n == 0 then
       clearSpokenHighlight()
       return
     end
 
     spokenSync.activeKey = key
     spokenSync.activeWidgets = widgets
+    spokenSync.lastActiveWord = caption.activeWord
     local textCol, glowCol, edgeCol = spokenHighlightColors(frame)
     for _, w in ipairs(widgets) do
       showSpokenBox(w, glowCol, edgeCol)
@@ -1440,6 +1489,15 @@ do
     end
   end
 end
+
+local HL_SENT_LIGHT = { 0.37, 0.15, 0.03 }
+local HL_WORD_LIGHT = { 0.62, 0.08, 0.03 }
+local HL_BG_LIGHT = { 0.55, 0.36, 0.10, 0.16 }
+local HL_CAVEAT_LIGHT = { 0.24, 0.17, 0.10 }
+local HL_SENT_DARK = { 0.80, 0.91, 1.00 }
+local HL_WORD_DARK = { 1.00, 0.66, 0.61 }
+local HL_BG_DARK = { 0.18, 0.27, 0.36, 0.55 }
+local HL_CAVEAT_DARK = { 0.76, 0.80, 0.86 }
 
 recolorWordBits = function(target)
   local f = target or frame
@@ -1464,18 +1522,18 @@ recolorWordBits = function(target)
   end
   local sentCol, wordCol, bgCol, caveatCol
   if light then
-    sentCol = { 0.37, 0.15, 0.03 }
-    wordCol = { 0.62, 0.08, 0.03 }
-    bgCol = { 0.55, 0.36, 0.10, 0.16 }
-    caveatCol = { 0.24, 0.17, 0.10 }
+    sentCol = HL_SENT_LIGHT
+    wordCol = HL_WORD_LIGHT
+    bgCol = HL_BG_LIGHT
+    caveatCol = HL_CAVEAT_LIGHT
   else
     if Addon and type(Addon.EnglishHighlightColors) == "function" then
       sentCol, wordCol, bgCol = Addon.EnglishHighlightColors(f)
     end
-    sentCol = sentCol or { 0.80, 0.91, 1.00 }
-    wordCol = wordCol or { 1.00, 0.66, 0.61 }
-    bgCol = bgCol or { 0.18, 0.27, 0.36, 0.55 }
-    caveatCol = { 0.76, 0.80, 0.86 }
+    sentCol = sentCol or HL_SENT_DARK
+    wordCol = wordCol or HL_WORD_DARK
+    bgCol = bgCol or HL_BG_DARK
+    caveatCol = HL_CAVEAT_DARK
   end
 
   local first
