@@ -70,14 +70,21 @@ local function bindCallbacks(Spoken)
   end
 end
 
+local cachedSpoken, cachedSpokenCompatible
+
 function M.GetSpoken()
   local Spoken = rawget(_G, "Spoken")
   local VoiceOver = rawget(_G, "VoiceOver")
   if type(Spoken) ~= "table" or type(Spoken.IsCompatible) ~= "function" then
+    cachedSpoken, cachedSpokenCompatible = nil, false
     return nil, nil
   end
-  local ok, compatible = pcall(Spoken.IsCompatible, Spoken, 1)
-  if not ok or not compatible then
+  if cachedSpoken ~= Spoken then
+    local ok, compatible = pcall(Spoken.IsCompatible, Spoken, 1)
+    cachedSpoken = Spoken
+    cachedSpokenCompatible = ok and compatible and true or false
+  end
+  if not cachedSpokenCompatible then
     return nil, nil
   end
   if type(VoiceOver) ~= "table" then return nil, nil end
